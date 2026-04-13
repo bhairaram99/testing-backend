@@ -1,7 +1,23 @@
 const Registration = require("../models/Registration");
-const { google } = require("googleapis");
+
+let google;
+try {
+  google = require("googleapis").google;
+} catch (e) {
+  console.warn("Googleapis module not found. Google Sheets sync will be disabled. Run 'npm install googleapis' to enable it.");
+}
 
 const syncToGoogleSheets = async (data) => {
+  if (!google) {
+    console.warn("Skipping Google Sheets sync: googleapis not installed.");
+    return;
+  }
+
+  if (!process.env.GOOGLE_SHEET_CLIENT_EMAIL || !process.env.GOOGLE_SHEET_PRIVATE_KEY || !process.env.GOOGLE_SHEET_SPREADSHEET_ID) {
+    console.warn("Skipping Google Sheets sync: Configuration missing in .env.");
+    return;
+  }
+
   try {
     const auth = new google.auth.GoogleAuth({
       credentials: {
@@ -32,7 +48,7 @@ const syncToGoogleSheets = async (data) => {
     });
     console.log("Data synced to Google Sheets");
   } catch (error) {
-    console.error("Google Sheets sync error:", error);
+    console.error("Google Sheets sync error:", error.message);
   }
 };
 
@@ -117,4 +133,69 @@ const getAllRegistrations = async (req, res) => {
   }
 };
 
-module.exports = { registerUser, getAllRegistrations };
+/**
+ * PUT /api/registrations/:id
+ * Update a registration
+ */
+const updateRegistration = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { name, phone, city, description } = req.body;
+
+    const registration = await Registration.findByIdAndUpdate(
+      id,
+      { name, phone, city, description },
+      { new: true, runValidators: true }
+    );
+
+    if (!registration) {
+      return res.status(404).json({
+        success: false,
+        message: "Registration not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Registration updated successfully!",
+      data: registration,
+    });
+  } catch (error) {
+    console.error("Update registration error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error.",
+    });
+  }
+};
+
+/**
+ * DELETE /api/registrations/:id
+ * Delete a registration
+ */
+const deleteRegistration = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const registration = await Registration.findByIdAndDelete(id);
+
+    if (!registration) {
+      return res.status(404).json({
+        success: false,
+        message: "Registration not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Registration deleted successfully!",
+    });
+  } catch (error) {
+    console.error("Delete registration error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error.",
+    });
+  }
+};
+
+module.exports = { registerUser, getAllRegistrations, updateRegistration, deleteRegistration };
